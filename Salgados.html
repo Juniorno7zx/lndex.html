@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sistema de Vendas - Salgados</title>
+  <style>
+    :root{--bg:#0f1720;--card:#111827;--accent:#F59E0B;--muted:#9CA3AF;--glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Arial;background:linear-gradient(180deg,#071020 0%, #0b1220 100%);color:#e6eef8;min-height:100vh}
+    header{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid rgba(255,255,255,0.03)}
+    h1{font-size:18px;margin:0}
+    main{display:grid;grid-template-columns:1fr 380px;gap:20px;padding:20px;max-width:1100px;margin:24px auto;width:calc(100% - 48px)}
+    .panel{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 6px 24px rgba(2,6,23,0.6)}
+    .toolbar{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+    .search{flex:1}
+    input,select,button{font:inherit}
+    input[type=text],input[type=number],select{width:100%;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+    button{background:var(--accent);border:none;padding:10px 12px;border-radius:8px;color:#0b1220;cursor:pointer}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+    .card{background:var(--glass);padding:12px;border-radius:10px;display:flex;flex-direction:column;gap:10px;position:relative}
+    .card img{width:100%;height:120px;object-fit:cover;border-radius:8px}
+    .meta{display:flex;justify-content:space-between;align-items:center}
+    .price{font-weight:700}
+    .delete-btn{position:absolute;top:8px;right:8px;background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:16px}
+    .cart-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    .cart-list{max-height:420px;overflow:auto;margin-bottom:12px}
+    .cart-item{display:flex;gap:8px;align-items:center;padding:8px;border-radius:8px;background:rgba(255,255,255,0.02)}
+    .qty{display:flex;gap:6px;align-items:center}
+    .muted{color:var(--muted);font-size:13px}
+    .admin{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .full{grid-column:1/-1}
+    footer{padding:20px;text-align:center;color:var(--muted)}
+    @media(max-width:900px){main{grid-template-columns:1fr;}.panel{margin-bottom:12px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Venda & Compra — Salgados</h1>
+    <div class="muted">Demo local • Todos os dados ficam no seu navegador</div>
+  </header>
+
+  <main>
+    <section class="panel" id="produtos-panel">
+      <div class="toolbar">
+        <input id="search" class="search" type="text" placeholder="Buscar salgados (ex: coxinha, kibe)..." />
+        <select id="sort">
+          <option value="default">Ordenar: Padrão</option>
+          <option value="price_asc">Preço ↑</option>
+          <option value="price_desc">Preço ↓</option>
+        </select>
+        <button id="btn-add-sample">Adicionar amostras</button>
+      </div>
+
+      <div class="grid" id="produtos"></div>
+
+      <hr style="border:none;height:12px;opacity:0" />
+
+      <div class="panel" style="margin-top:8px">
+        <h3 style="margin-top:0">Painel Admin - Adicionar/Editar produto</h3>
+        <form id="product-form">
+          <div class="admin">
+            <input type="text" id="p-name" placeholder="Nome do salgado" required />
+            <input type="number" id="p-price" placeholder="Preço (R$)" step="0.01" min="0" required />
+            <input type="text" id="p-img" placeholder="URL da imagem (opcional)" />
+            <input type="number" id="p-stock" placeholder="Estoque" min="0" value="10" />
+            <input type="text" id="p-tags" placeholder="Tags separadas por vírgula (ex: frito,veg)" class="full" />
+            <button type="submit" class="full">Salvar produto</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <aside class="panel" id="cart-panel">
+      <div class="cart-header">
+        <strong>Carrinho</strong>
+        <button id="clear-cart" style="background:transparent;color:var(--accent);border:1px solid rgba(255,255,255,0.03);padding:6px 8px;border-radius:8px">Limpar</button>
+      </div>
+
+      <div class="cart-list" id="cart-list"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div class="muted">Total</div>
+          <div id="cart-total" style="font-weight:700;font-size:18px">R$ 0,00</div>
+        </div>
+        <div>
+          <button id="checkout">Finalizar Pedido</button>
+        </div>
+      </div>
+
+      <hr style="margin:12px 0;border:none;height:12px;opacity:0" />
+
+      <div>
+        <h4 style="margin:6px 0">Pedidos recentes (local)</h4>
+        <div id="orders" class="muted"></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    Feito com ❤️ — abra este arquivo em um navegador. Para tornar público use GitHub Pages ou Netlify.
+  </footer>
+
+  <script>
+    const KEY_PRODUTOS = 'salgados_produtos_v1'
+    const KEY_CARRINHO = 'salgados_carrinho_v1'
+    const KEY_ORDERS = 'salgados_orders_v1'
+    const money = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',')
+    const $ = id => document.getElementById(id)
+
+    let produtos = JSON.parse(localStorage.getItem(KEY_PRODUTOS) || '[]')
+    let carrinho = JSON.parse(localStorage.getItem(KEY_CARRINHO) || '[]')
+    let orders = JSON.parse(localStorage.getItem(KEY_ORDERS) || '[]')
+
+    function renderProdutos() {
+      const container = $('produtos')
+      container.innerHTML = ''
+      const q = $('search').value.trim().toLowerCase()
+      const sort = $('sort').value
+      let list = produtos.slice()
+      if(q) list = list.filter(p => p.name.toLowerCase().includes(q) || (p.tags||[]).join(',').toLowerCase().includes(q))
+      if(sort==='price_asc') list.sort((a,b)=>a.price-b.price)
+      if(sort==='price_desc') list.sort((a,b)=>b.price-a.price)
+      if(list.length===0){container.innerHTML = '<div class="muted">Nenhum salgado encontrado.</div>';return}
+      for(const p of list){
+        const el = document.createElement('div'); el.className='card'
+        el.innerHTML = `
+          <button class="delete-btn" onclick="deleteProduct('${p.id}')">✕</button>
+          <img src="${p.img||'https://images.unsplash.com/photo-1605475128586-9a4a5d0f60d3?auto=format&fit=crop&w=800&q=80'}" alt="${p.name}">
+          <div><strong>${p.name}</strong></div>
+          <div class="meta"><div class="muted">Estoques: ${p.stock ?? 0}</div><div class="price">${money(p.price)}</div></div>
+          <div style="display:flex;gap:8px">
+            <input type="number" min="1" value="1" style="flex:1;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit" id="qty-${p.id}">
+            <button onclick="addToCart('${p.id}')">Adicionar</button>
+          </div>
+        `
+        container.appendChild(el)
+      }
+    }
+
+    function renderCart() {
+      const list = $('cart-list')
+      list.innerHTML = ''
+      if(carrinho.length===0){ list.innerHTML = '<div class="muted">Seu carrinho está vazio.</div>'; $('cart-total').textContent='R$ 0,00'; return }
+      let total = 0
+      for(const item of carrinho){
+        const produto = produtos.find(p=>p.id===item.id)
+        if(!produto) continue
+        const subtotal = produto.price * item.qty
+        total += subtotal
+        const el = document.createElement('div'); el.className='cart-item'
+        el.innerHTML = `
+          <div style="flex:1">
+            <div style="font-weight:700">${produto.name}</div>
+            <div class="muted">${money(produto.price)} x ${item.qty} = ${money(subtotal)}</div>
+          </div>
+          <div class="qty">
+            <button onclick="changeQty('${item.id}', -1)">-</button>
+            <div>${item.qty}</div>
+            <button onclick="changeQty('${item.id}', 1)">+</button>
+            <button onclick="removeFromCart('${item.id}')" style="margin-left:8px;background:transparent;color:var(--muted);border:none">✕</button>
+          </div>
+        `
+        list.appendChild(el)
+      }
+      $('cart-total').textContent = money(total)
+    }
+
+    function addToCart(id){
+      const qtyInput = document.getElementById('qty-'+id)
+      const qty = Number(qtyInput?.value || 1)
+      if(qty<=0) return alert('Quantidade inválida')
+      const produto = produtos.find(p=>p.id===id)
+      if(!produto) return alert('Produto não encontrado')
+      const inCart = carrinho.find(i=>i.id===id)
+      const newQty = (inCart?.qty||0) + qty
+      if(produto.stock != null && newQty > produto.stock) return alert('Quantidade maior que o estoque')
+      if(inCart) inCart.qty = newQty
+      else carrinho.push({id, qty})
+      saveCart()
+      renderCart()
+      alert('Adicionado ao carrinho')
+    }
+
+    function changeQty(id, delta){
+      const item = carrinho.find(i=>i.id===id); if(!item) return
+      item.qty += delta
+      if(item.qty<=0) removeFromCart(id)
+      else {
+        const produto = produtos.find(p=>p.id===id)
+        if(produto.stock != null && item.qty > produto.stock) { item.qty = produto.stock; alert('Alcançou o máximo em estoque') }
+      }
+      saveCart(); renderCart()
+    }
+    function removeFromCart(id){ carrinho = carrinho.filter(i=>i.id!==id); saveCart(); renderCart() }
+    function clearCart(){ if(!confirm('Limpar o carrinho?')) return; carrinho=[]; saveCart(); renderCart() }
+
+    function checkout(){
+      if(carrinho.length===0) return alert('Carrinho vazio')
+      for(const item of carrinho){
+        const p = produtos.find(x=>x.id===item.id)
+        if(p && p.stock!=null && item.qty > p.stock) return alert('Quantidade maior que o estoque para ' + p.name)
+      }
+      const pedido = {
+        id: 'PED-' + Date.now(),
+        date: new Date().toLocaleString(),
+        items: JSON.parse(JSON.stringify(carrinho))
+      }
+      for(const it of pedido.items){
+        const p = produtos.find(x=>x.id===it.id)
+        if(p && p.stock!=null) p.stock -= it.qty
+      }
+      orders.unshift(pedido)
+      carrinho = []
+      saveAll()
+      renderProdutos(); renderCart(); renderOrders()
+      alert('Pedido finalizado: ' + pedido.id)
+    }
+
+    function saveProducts(){ localStorage.setItem(KEY_PRODUTOS, JSON.stringify(produtos)) }
+    function saveCart(){ localStorage.setItem(KEY_CARRINHO, JSON.stringify(carrinho)) }
+    function saveOrders(){ localStorage.setItem(KEY_ORDERS, JSON.stringify(orders)) }
+    function saveAll(){ saveProducts(); saveCart(); saveOrders() }
+
+    $('product-form').addEventListener('submit', e=>{
+      e.preventDefault()
+      const name = $('p-name').value.trim(); const price = Number($('p-price').value); const img = $('p-img').value.trim(); const stock = Number($('p-stock').value||0); const tags = $('p-tags').value.split(',').map(s=>s.trim()).filter(Boolean)
+      if(!name || !price) return alert('Nome e preço são obrigatórios')
+      const id = 'PROD-' + Date.now()
+      produtos.push({id, name, price, img, stock, tags})
+      saveProducts(); renderProdutos(); e.target.reset();
+      alert('Produto salvo')
+    })
+
+    function addSampleProducts(){
+      const samples = [
+        {id:'p-cox', name:'Coxinha (grande)', price:4.50, stock:50, tags:['frito','tradicional'], img:'https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=800&q=80'},
+        {id:'p-kibe', name:'Kibe', price:5.00, stock:30, tags:['frito','carne'], img:'https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=800&q=80'},
+        {id:'p-esfiha', name:'Esfiha (carne)', price:6.00, stock:20, tags:['forno','carne'], img:'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80'}
+      ]
+      for(const s of samples){ if(!produtos.find(p=>p.id===s.id)) produtos.push(s) }
+      saveProducts(); renderProdutos();
+    }
+
+    function renderOrders(){ const el = $('orders'); if(orders.length===0){ el.innerHTML = '<div class="muted">Nenhum pedido ainda</div>'; return } el.innerHTML = orders.slice(0,5).map(o=>`<div style="margin-bottom:8px"><strong>${o.id}</strong><div class="muted">${o.date} • ${o.items.length} itens</div></div>`).join('') }
+
+    function deleteProduct(id){
+      if(!confirm('Excluir este produto?')) return
+      produtos = produtos.filter(p=>p.id!==id)
+      saveProducts()
+      renderProdutos()
+    }
+
+    $('search').addEventListener('input', ()=>renderProdutos())
+    $('sort').addEventListener('change', ()=>renderProdutos())
+    $('btn-add-sample').addEventListener('click', addSampleProducts)
+    $('clear-cart').addEventListener('click', clearCart)
+    $('checkout').addEventListener('click', checkout)
+
+    window.addToCart = addToCart
+    window.changeQty = changeQty
+    window.removeFromCart = removeFromCart
+    window.deleteProduct = deleteProduct
+
+    renderProdutos(); renderCart(); renderOrders();
+  </script>
+</body>
+</html>
